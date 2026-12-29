@@ -3,6 +3,7 @@ import { FACE, FEATURES, PALM, sanitizePicks } from '../src/data/features';
 import { MOLE_ZONES, locateMole } from '../src/data/moles';
 import worker, { DailyCounter, VisitCounter, type Env, extractJson, handleVision, prompt } from '../worker/index';
 import { MAX_BYTES } from '../worker/limits';
+import { sharpness } from '../src/lib/sharpness';
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const env = (out: unknown, extra: Partial<Env> = {}) => {
@@ -22,6 +23,25 @@ describe('Photo endpoint', () => {
     const [, input] = run.mock.calls[0] as unknown as [string, { store: boolean; messages: { content: { image_url?: { url: string } }[] }[] }];
     expect(input.messages[0]!.content[1]!.image_url!.url).toBe(`data:image/jpeg;base64,${btoa(String.fromCharCode(...JPEG))}`);
     expect(input.store).toBe(false);
+  });
+  it('takes a closer view of the palm as a second picture, and refuses a wrong cut', async () => {
+    const two = new Uint8Array([...JPEG, ...JPEG, 9]);
+    const at = (cut: string, kind = 'palm') => new Request(`https://x.test/api/vision?kind=${kind}&cut=${cut}`, { method: 'POST', body: two, headers: { origin: 'https://x.test' } });
+    const { env: e, run } = env({ response: '{"visible":true,"features":{"hand":"air"}}' });
+    expect((await handleVision(at(String(JPEG.length)), e)).status).toBe(200);
+    const [, input] = run.mock.calls[0] as unknown as [string, { messages: { content: { text?: string; image_url?: { url: string } }[] }[] }];
+    const [text, first, second] = input.messages[0]!.content;
+    expect(text!.text).toContain('second picture');
+    expect([first, second].map((p) => atob(p!.image_url!.url.split(',')[1]!).length)).toEqual([JPEG.length, JPEG.length + 1]);
+    run.mockClear();
+    expect(await Promise.all(['3', '-1', '1.5', '999'].map(async (c) => (await handleVision(at(c), e)).status))).toEqual([415, 400, 400, 400]);
+    expect(run).not.toHaveBeenCalled();
+    expect(prompt('palm')).not.toContain('second picture');
+  });
+  it('scores a sharp frame above a blurred one', () => {
+    const picture = (f: (x: number) => number) => Array.from({ length: 16 * 16 * 4 }, (_, i) => (i % 4 === 3 ? 255 : f(Math.floor(i / 4) % 16)));
+    expect(sharpness(picture((x) => (x < 8 ? 0 : 200)), 16)).toBeGreaterThan(sharpness(picture((x) => x * 12.5), 16));
+    expect(sharpness(picture(() => 90), 16)).toBe(0);
   });
   it('accepts the chat-completions shape', async () => {
     const { env: e } = env({ choices: [{ message: { content: '```json\n{"visible":true,"features":{"nose":"straight"}}\n```' } }] });

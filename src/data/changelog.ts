@@ -2,6 +2,10 @@
 import type { T } from '../i18n';
 
 export const CHANGELOG: readonly { day: string; title: T; items: readonly T[] }[] = [
+  { day: '2026-12-29', title: ['Sharper palm photos', 'Ảnh chỉ tay rõ hơn'], items: [
+    ['Palm: the camera takes sharper pictures, keeps the clearest of several frames and looks at your palm up close, so the lines are easier to read.', 'Chỉ tay: máy ảnh chụp nét hơn, tự chọn khung hình rõ nhất và soi sát lòng bàn tay để đọc các đường chỉ dễ hơn.'],
+    ['Palm: a close-up of your hand now sits under the drawing, so you can check each line and correct it.', 'Chỉ tay: có thêm ảnh soi gần ngay dưới hình vẽ, bạn dò lại từng đường rồi sửa cho đúng.'],
+  ] },
   { day: '2026-12-28', title: ['The masters start bickering', 'Hai thầy bắt đầu cãi nhau'], items: [
     ['New: Ask the two masters. Pick from forty questions about love, money, work and Tết, and let them argue it out.', 'Mục mới Hỏi hai thầy: có 40 câu hỏi về tình duyên, tiền bạc, công việc, Tết nhất. Bạn chọn một câu rồi ngồi nghe hai thầy cãi nhau.'],
     ['New: a card trick in which the master reads your mind, with twelve different endings.', 'Mục mới Thầy bắt bài: thầy đoán lá bài trong đầu bạn, có 12 kiểu kết khác nhau.'],

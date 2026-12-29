@@ -106,19 +106,22 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 
 const PALM_GUIDE = `Where to look:
 - hand: compare the palm (wrist crease to base of the middle finger) with its width, then the middle finger with the palm. Fingers are long when the middle finger is at least three quarters of the palm length.
-- heart: the highest long crease, starting under the little finger and running towards the index or middle finger.
-- head: the crease below it, starting between thumb and index finger and crossing the palm.
-- life: the crease that curves around the base of the thumb.
-- fate: a vertical crease in the middle of the palm, rising towards the middle finger. If the palm is clearly visible and there is no such crease, answer "absent".`;
+Picture a vertical line down the middle of the palm, from the base of the middle finger to the wrist. Use it to measure the creases.
+- heart: the highest crease, starting at the edge of the palm under the little finger. Follow it to its far end. "short" = it stops before the middle line, under the ring finger or earlier. "middle" = it ends at the middle line, under the middle finger. "index" = it goes past the middle line and ends under the index finger or beside it.
+- head: the crease below it, starting between thumb and index finger. "short" = it stops at or before the middle line. If it goes well past the middle line: "curved" = it bends down and its far end points towards the wrist; "straight" = it runs on evenly to the far side.
+- life: the crease that curves around the base of the thumb. "close" = its widest point stays well short of the middle line, so it hugs the thumb. "wide" = its widest point comes near or past the middle line. "faint" = it is hard to see or stops halfway down.
+- fate: a vertical crease in the middle of the palm, rising towards the middle finger. If the palm is clearly visible and there is no such crease, answer "absent".
+Fine skin texture and small side creases do not make a line "broken". Choose "broken" only for a clear gap or a chain of loops in the main crease. Short lines are common: check the far end before you call a line long.`;
 
-export function prompt(kind: PhotoKind): string {
+export function prompt(kind: PhotoKind, closer = false): string {
   const list = FEATURES[kind].map((f) => `"${f.id}" (${f.name[0]}): ${f.options.map((o) => `"${o.id}" = ${o.label[0]}`).join('; ')}`).join('\n');
   const subject = kind === 'palm' ? 'an open human palm' : 'one human face seen from the front';
   // Told only "do not guess", the model called every palm line unclear, even in a sharp photo. Saying where to look fixes that.
   const how = kind === 'palm' ? `For each feature choose the option id that fits best. Use "unclear" only when that part of the hand is outside the photo, covered or too blurred to see.
 
 ${PALM_GUIDE}` : 'Classify only visible shapes. For each feature choose exactly one option id, or "unclear" when it is hidden, blurred or you are not sure. Do not guess.';
-  return `The photo should show ${subject}. ${how}
+  const two = closer ? ' The second picture is a closer view of the middle of the same photo, with more contrast. Judge the hand shape from the first picture and the lines mainly from the second. If the second one misses the palm, use only the first.' : '';
+  return `The photo should show ${subject}.${two} ${how}
 
 ${list}
 
@@ -250,7 +253,11 @@ export async function handleVision(req: Request, env: Env): Promise<Response> {
   }
   const bytes = await readBody(req);
   if (!bytes) return reply(413, { error: 'size' });
-  if (!isJpeg(bytes)) return reply(415, { error: 'type' });
+  // A palm may come as two JPEGs in a row, the whole hand and a closer view; `cut` is where the second begins.
+  const cut = kind === 'palm' ? Number(url.searchParams.get('cut')) || 0 : 0;
+  if (!Number.isInteger(cut) || cut < 0 || cut >= bytes.length) return reply(400, { error: 'cut' });
+  const views = cut ? [bytes.subarray(0, cut), bytes.subarray(cut)] : [bytes];
+  if (!views.every(isJpeg)) return reply(415, { error: 'type' });
 
   if (env.LIMITER_ALL && !(await env.LIMITER_ALL.limit({ key: 'all' })).success) return reply(429, { error: 'busy' });
 
@@ -267,8 +274,8 @@ export async function handleVision(req: Request, env: Env): Promise<Response> {
   try {
     answer = extractJson(await env.AI.run(env.VISION_MODEL || DEFAULT_MODEL, {
       messages: [{ role: 'user', content: [
-        { type: 'text', text: prompt(kind) },
-        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64(bytes)}` } },
+        { type: 'text', text: prompt(kind, views.length > 1) },
+        ...views.map((v) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64(v)}` } })),
       ] }],
       max_tokens: 500, temperature: 0, store: false,
       chat_template_kwargs: { enable_thinking: false },

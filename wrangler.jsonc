@@ -16,7 +16,7 @@
   "ai": { "binding": "AI" },
   // Any Workers AI model that accepts image_url parts. Check its licence and price first.
   "vars": { "VISION_MODEL": "@cf/google/gemma-4-26b-a4b-it",
-    // Ceiling for the whole site per UTC day. A reading costs about 6 neurons, so 500 stays near 3,000 of the 10,000 free daily neurons, which the whole account shares.
+    // Ceiling for the whole site per UTC day. A palm reading sends two pictures and costs roughly 10 neurons, a face about 6, so 500 stays near 5,000 of the 10,000 free daily neurons, which the whole account shares.
     "DAILY_PHOTOS": "500" },
   "durable_objects": { "bindings": [{ "name": "DAILY", "class_name": "DailyCounter" }, { "name": "VISITS", "class_name": "VisitCounter" }, { "name": "NOTES", "class_name": "NoteBox" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DailyCounter"] }, { "tag": "v2", "new_sqlite_classes": ["VisitCounter"] }, { "tag": "v3", "new_sqlite_classes": ["NoteBox"] }],

@@ -1,12 +1,18 @@
 /**
- * A camera inside the page with an outline to fill. The camera is what heats a phone, so it runs small and slow,
- * no frame is analysed, and it is switched off at once after the shot, when hidden, or after 20 idle seconds.
+ * A camera inside the page with an outline to fill. The camera is what heats a phone, so it runs at a low frame rate,
+ * frames are looked at only during the half second of the shot, and it is switched off at once after the shot, when
+ * hidden, or after 20 idle seconds.
  */
 import type { PhotoKind } from '../data/features';
 import type { T } from '../i18n';
+import { sharpness } from '../lib/sharpness';
 import { button, h, s } from './dom';
 
 const IDLE_MS = 20_000;
+/** A video frame can be caught mid-shake or before the lens has settled, so one shot looks at several and keeps the sharpest. */
+const FRAMES = 7;
+const FRAME_GAP_MS = 80;
+
 export const hasCamera = () => typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof HTMLDialogElement !== 'undefined';
 
 /** Shapes in a 300 x 400 box: a right hand seen from the palm, or a face. `grow` widens it to draw the rim. */
@@ -28,7 +34,7 @@ function guide(kind: PhotoKind): SVGElement {
 }
 
 const TIP: Record<PhotoKind, T> = {
-  palm: ['Fit your whole open hand inside the outline, then take the photo.', 'Bạn xòe bàn tay sao cho vừa khung hình rồi bấm chụp.'],
+  palm: ['Fit your whole open hand inside the outline, wait until the lines look sharp, then take the photo.', 'Bạn xòe bàn tay cho vừa khung hình, chờ các đường chỉ tay hiện rõ rồi bấm chụp.'],
   face: ['Fit your face inside the outline, then take the photo.', 'Bạn đưa cả khuôn mặt vào khung hình rồi bấm chụp.'],
 };
 
@@ -53,18 +59,36 @@ export function openCamera(kind: PhotoKind, use: (photo: Blob) => void): void {
   const rest = (why: T) => { off(); say(why); bar.replaceChildren(button(['Turn the camera on', 'Mở lại máy ảnh'], () => void on()), cancel()); };
   const hidden = () => { if (document.hidden && stream) rest(['The camera is off while you were away.', 'Máy ảnh đã tự tắt khi bạn rời trang.']); };
 
-  const shoot = () => {
+  const shoot = async () => {
     if (!video.videoWidth) return;
+    const mine = turn;
+    clearTimeout(idle);
+    bar.replaceChildren(cancel());
+    say(['Hold still…', 'Giữ yên một chút nhé…']);
     // Keep what the frame showed: the middle 3:4 part of the video.
     const [vw, vh] = [video.videoWidth, video.videoHeight];
     const w = Math.min(vw, vh * 3 / 4);
-    const k = Math.min(1, 1024 / (w * 4 / 3));
+    const k = Math.min(1, 1920 / (w * 4 / 3));
     canvas.width = Math.round(w * k); canvas.height = Math.round(w * 4 / 3 * k);
-    canvas.getContext('2d')!.drawImage(video, (vw - w) / 2, (vh - w * 4 / 3) / 2, w, w * 4 / 3, 0, 0, canvas.width, canvas.height);
+    const picture = canvas.getContext('2d')!;
+    // Judge the middle of the frame, pixel for pixel, where the palm or the face is.
+    const side = Math.min(320, Math.round(w));
+    const probe = h('canvas', { width: side, height: side });
+    const look = probe.getContext('2d', { willReadFrequently: true })!;
+    let best = -1;
+    for (let i = 0; i < FRAMES; i++) {
+      if (i) await new Promise((ok) => setTimeout(ok, FRAME_GAP_MS));
+      if (mine !== turn) return; // closed or sent to the background meanwhile
+      look.drawImage(video, (vw - side) / 2, vh / 2 + w * 0.2 - side / 2, side, side, 0, 0, side, side);
+      const score = sharpness(look.getImageData(0, 0, side, side).data, side);
+      if (score <= best) continue;
+      best = score;
+      picture.drawImage(video, (vw - w) / 2, (vh - w * 4 / 3) / 2, w, w * 4 / 3, 0, 0, canvas.width, canvas.height);
+    }
     off();
     canvas.hidden = false; rim.classList.add('cam-off');
-    say(['Is it sharp, bright and complete?', 'Ảnh đã đủ sáng, rõ nét và chụp trọn phần cần xem chưa?']);
-    bar.replaceChildren(button(['Use this photo', 'Dùng ảnh này'], () => canvas.toBlob((b) => { dialog.close(); if (b) use(b); }, 'image/jpeg', 0.9)), button(['Retake', 'Chụp lại'], () => void on(), 'ghost'));
+    say(front ? ['Is it sharp, bright and complete?', 'Ảnh đã đủ sáng, rõ nét và chụp trọn phần cần xem chưa?'] : ['Can you see the lines of your palm clearly? If they look blurred, take it again.', 'Bạn nhìn có rõ các đường chỉ tay không? Nếu còn mờ thì chụp lại nhé.']);
+    bar.replaceChildren(button(['Use this photo', 'Dùng ảnh này'], () => canvas.toBlob((b) => { dialog.close(); if (b) use(b); }, 'image/jpeg', 0.92)), button(['Retake', 'Chụp lại'], () => void on(), 'ghost'));
   };
 
   async function on() {
@@ -74,10 +98,12 @@ export function openCamera(kind: PhotoKind, use: (photo: Blob) => void): void {
     say(['Opening the camera…', 'Đang mở máy ảnh…']);
     bar.replaceChildren(cancel());
     try {
-      const got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: { ideal: 960 }, height: { ideal: 720 }, frameRate: { ideal: 15, max: 15 } } });
+      const got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1920 }, height: { ideal: 1440 }, frameRate: { ideal: 15, max: 15 } } });
       if (mine !== turn || !dialog.open) { got.getTracks().forEach((t) => t.stop()); return; }
       stream = got;
       video.srcObject = got;
+      // Not every phone lets a page ask for this, and a refusal changes nothing.
+      void got.getVideoTracks()[0]?.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});
       await video.play();
       if (mine !== turn) return;
     } catch {
@@ -87,7 +113,7 @@ export function openCamera(kind: PhotoKind, use: (photo: Blob) => void): void {
       return;
     }
     say(TIP[kind]);
-    bar.replaceChildren(button(['Take the photo', 'Chụp'], shoot), !front ? button(['Other hand', 'Đổi tay'], () => { left = !left; rim.classList.toggle('mirror', left); }, 'ghost') : '', cancel());
+    bar.replaceChildren(button(['Take the photo', 'Chụp'], () => void shoot()), !front ? button(['Other hand', 'Đổi tay'], () => { left = !left; rim.classList.toggle('mirror', left); }, 'ghost') : '', cancel());
     clearTimeout(idle);
     idle = window.setTimeout(() => rest(['The camera is off to keep the phone cool.', 'Máy ảnh đã tự tắt để máy đỡ nóng.']), IDLE_MS);
   }

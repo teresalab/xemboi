@@ -7,7 +7,7 @@
 - **Ngày tốt:** trực, sao, giờ hoàng đạo khớp lunar-javascript. Điểm số là do dự án tự đặt.
 - **Chiêm tinh:** vị trí hành tinh lệch dưới 20 giây cung so với PyEphem.
 - **Bài, xăm, quẻ:** rút ngẫu nhiên thật, không lá nào được ưu tiên.
-- **Đọc ảnh:** độ chính xác chưa đo được, người xem sửa lại được từng mục.
+- **Đọc ảnh:** thử trên 8 bàn tay vẽ sẵn đáp án, AI đọc đúng 23/32 đường chỉ tay, hay nhầm nhất là đường ngắn với đường dài. Tay thật có thể kém hơn, nên người xem sửa lại được từng mục. Tướng mặt chưa đo.
 
 Chi tiết bằng tiếng Anh / Details in English:
 
@@ -86,4 +86,4 @@ Every stick is equally likely. Moon blocks give yes 1/2, laugh 1/4, no 1/4. The 
 
 ## Photos
 
-The model only picks options from a fixed list; it writes no text. Its accuracy is **unmeasured**: the real model has only been tried on three public photos, none of them a clear open palm, and one feature changed between two runs on the same face. Users can correct every pick.
+The model only picks options from a fixed list; it writes no text. On eight test palms with creases drawn to a known answer, softened and darkened like a hurried photo, the four lines came out right 23 times out of 32 in December 2026, up from 15 with one small picture and a looser prompt. Lengths are the weak spot: a short line is often read as a long one. The rules were adjusted on five of those eight palms, and drawn creases are cleaner than real ones, so expect less on real hands. Faces are unmeasured. Users can correct every pick, and the palm page shows a close-up to check against.
