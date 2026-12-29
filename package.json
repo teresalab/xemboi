@@ -1,0 +1,39 @@
+{
+  "name": "xem-boi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Free, open-source, on-device fortune-telling PWA (EN/VI). For entertainment.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p . && tsc -p worker && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p . && tsc -p worker",
+    "test": "vitest run",
+    "worker:dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource/charm": "^6.0.1",
+    "@fontsource/yeseva-one": "^6.0.0",
+    "astronomy-engine": "^2.1.19"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@fontsource/be-vietnam-pro": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "iztro": "^2.7.1",
+    "lunar-javascript": "^1.7.9",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^15.0.15"
+    }
+  }
+}
